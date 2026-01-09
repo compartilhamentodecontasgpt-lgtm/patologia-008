@@ -1,0 +1,651 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width,initial-scale=1"/>
+  <title>BTX Laudos — Standalone (Offline)</title>
+  <style>
+    :root{
+      --bg:#0b1220; --panel:#0f1a30; --card:#0f1a2b; --muted:#9fb0d0; --text:#e7eefc;
+      --line:rgba(255,255,255,.08); --accent:#2b7cff; --danger:#ff4d4d; --ok:#44d07b;
+      --shadow: 0 10px 30px rgba(0,0,0,.35); --r:16px; --r2:22px;
+    }
+    *{box-sizing:border-box}
+    body{
+      margin:0; font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif;
+      background: radial-gradient(1200px 900px at 10% -10%, rgba(43,124,255,.20), transparent 45%),
+                  radial-gradient(900px 700px at 90% 0%, rgba(25,211,255,.12), transparent 50%),
+                  var(--bg);
+      color:var(--text);
+    }
+    .topbar{
+      position:sticky; top:0; z-index:10;
+      display:flex; gap:12px; align-items:center; justify-content:space-between;
+      padding:12px 18px;
+      background:rgba(11,18,32,.7); backdrop-filter: blur(10px);
+      border-bottom:1px solid var(--line);
+    }
+    .brand{display:flex; gap:12px; align-items:center}
+    .logo{
+      width:44px; height:44px; display:grid; place-items:center;
+      border-radius:14px;
+      background: linear-gradient(135deg, rgba(43,124,255,.95), rgba(25,211,255,.75));
+      box-shadow: var(--shadow);
+      font-weight:900; letter-spacing:.6px;
+    }
+    .title{font-weight:900}
+    .subtitle{color:var(--muted); font-size:12px}
+    .actions{display:flex; gap:8px; flex-wrap:wrap; justify-content:flex-end}
+    .btn{
+      border:1px solid var(--line); background: rgba(255,255,255,.03);
+      color:var(--text); padding:9px 12px; border-radius:14px; cursor:pointer; font-weight:800;
+    }
+    .btn:hover{border-color: rgba(255,255,255,.16)}
+    .btn.primary{border-color: rgba(43,124,255,.45); background: linear-gradient(135deg, rgba(43,124,255,.95), rgba(25,211,255,.75));}
+    .btn.danger{border-color: rgba(255,77,77,.35); background: rgba(255,77,77,.12);}
+    .wrap{max-width:1200px; margin:18px auto; padding:0 16px}
+    .card{
+      background: linear-gradient(180deg, rgba(15,26,43,.92), rgba(15,26,43,.86));
+      border:1px solid var(--line); border-radius: var(--r2); box-shadow: var(--shadow); overflow:hidden;
+    }
+    .toolbar{display:flex; gap:10px; align-items:center; justify-content:space-between; padding:16px; border-bottom:1px solid var(--line);}
+    .h1{font-size:26px; font-weight:950; margin:0}
+    .muted{color:var(--muted)}
+    .small{font-size:12px}
+    .content{padding:16px}
+    .field{display:flex; flex-direction:column; gap:8px; margin:12px 0}
+    label{font-size:12px; color:var(--muted); font-weight:900; letter-spacing:.3px}
+    input,select,textarea{
+      width:100%; padding:12px 12px; border-radius:16px;
+      border:1px solid var(--line); background: rgba(0,0,0,.18); color: var(--text); outline:none;
+    }
+    textarea{min-height:90px; resize:vertical}
+    .row{display:flex; gap:10px; align-items:center}
+    .row > *{flex:1}
+    .divider{height:1px; background: var(--line); margin:14px 0}
+    .table{width:100%; border-collapse:collapse; border-radius:16px; overflow:hidden; border:1px solid var(--line);}
+    .table th,.table td{padding:10px; border-bottom:1px solid var(--line); font-size:13px; vertical-align:top}
+    .table th{color:var(--muted); text-align:left; background: rgba(255,255,255,.03)}
+    .badge{display:inline-block; padding:4px 10px; border-radius:999px; border:1px solid var(--line); font-size:12px; color:var(--muted)}
+    .badge.ok{border-color: rgba(68,208,123,.25); background: rgba(68,208,123,.10); color: #bff6d3}
+    .badge.warn{border-color: rgba(255,185,77,.25); background: rgba(255,185,77,.10); color: #ffe0b7}
+    .badge.draft{border-color: rgba(43,124,255,.25); background: rgba(43,124,255,.10); color: #cfe2ff}
+    .toast{margin:0 0 12px 0; padding:12px 14px; border-radius:16px; border:1px solid var(--line); background: rgba(255,255,255,.04);}
+    .hidden{display:none}
+    img.thumb{width:110px;height:80px;object-fit:cover;border-radius:14px;border:1px solid var(--line)}
+  </style>
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <div class="logo">BTX</div>
+    <div>
+      <div class="title">BTX Laudos</div>
+      <div class="subtitle">Standalone Offline • Sem servidor • Funciona em file://</div>
+    </div>
+  </div>
+  <nav class="actions">
+    <button class="btn" data-action="go-list">Meus casos</button>
+    <button class="btn primary" data-action="go-new">+ Novo caso</button>
+    <button class="btn" data-action="export">Exportar</button>
+    <button class="btn" data-action="import">Importar</button>
+    <button class="btn ghost" data-action="about">Ajuda</button>
+  </nav>
+</header>
+
+<main class="wrap">
+  <section id="toast" class="toast hidden" role="status" aria-live="polite"></section>
+  <section class="card">
+    <div id="view"></div>
+  </section>
+</main>
+
+<script>
+(() => {
+  const $ = (s, r=document)=> r.querySelector(s);
+  const state = { view:'list', id:null, cases:[], filter:{q:'', status:'all'}, tmpNew:null };
+  const STATUS = [
+    {id:'draft', label:'Rascunho', badge:'draft'},
+    {id:'sent', label:'Enviado', badge:'warn'},
+    {id:'final', label:'Finalizado', badge:'ok'},
+  ];
+  const LS_KEY = 'btx_laudos_standalone_v1';
+
+  const toast = (m) => {
+    const el = $('#toast'); el.textContent = m; el.classList.remove('hidden');
+    clearTimeout(toast.t); toast.t=setTimeout(()=>el.classList.add('hidden'), 2600);
+  };
+
+  const uid = () => 'C' + Math.random().toString(16).slice(2) + Date.now().toString(16);
+
+  function load(){
+    try{
+      const raw = localStorage.getItem(LS_KEY);
+      state.cases = raw ? JSON.parse(raw) : [];
+    }catch{ state.cases = []; }
+  }
+  function saveAll(){
+    localStorage.setItem(LS_KEY, JSON.stringify(state.cases));
+  }
+  function fmt(iso){
+    if(!iso) return '';
+    const d = new Date(iso);
+    return d.toLocaleDateString('pt-BR') + ' ' + d.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});
+  }
+  function badge(st){
+    const it = STATUS.find(x=>x.id===st) || STATUS[0];
+    return `<span class="badge ${it.badge}">${it.label}</span>`;
+  }
+  function getCase(id){ return state.cases.find(c=>c.id===id) || null; }
+
+  function shell(title, right, inner){
+    return `
+      <div class="toolbar">
+        <div>
+          <div class="h1">${title}</div>
+          <div class="muted small">Dados ficam no seu computador (localStorage). Use Exportar para backup.</div>
+        </div>
+        <div class="actions">${right||''}</div>
+      </div>
+      <div class="content">${inner||''}</div>
+    `;
+  }
+
+  function viewList(){
+    const q = state.filter.q.toLowerCase();
+    const st = state.filter.status;
+    const rows = state.cases.filter(c=>{
+      const hay = `${c.code||''} ${c.patient?.initials||''} ${c.summary||''}`.toLowerCase();
+      return (!q || hay.includes(q)) && (st==='all' || c.status===st);
+    }).sort((a,b)=> (b.updatedAt||'').localeCompare(a.updatedAt||''));
+
+    const table = rows.length ? `
+      <table class="table">
+        <thead><tr><th>CÓDIGO</th><th>DATA</th><th>STATUS</th><th>RESUMO</th><th style="width:170px">AÇÕES</th></tr></thead>
+        <tbody>
+          ${rows.map(c=>`
+            <tr>
+              <td><b>${c.code||'-'}</b><div class="muted small">${c.patient?.initials||''} ${c.patient?.age?('• '+c.patient.age+'a'):''}</div></td>
+              <td>${fmt(c.updatedAt||c.createdAt)}</td>
+              <td>${badge(c.status)}</td>
+              <td>${(c.summary||'').slice(0,120)}${(c.summary||'').length>120?'…':''}</td>
+              <td>
+                <div class="row" style="gap:8px">
+                  <button class="btn primary" data-action="open" data-id="${c.id}">Abrir</button>
+                  <button class="btn danger" data-action="delete" data-id="${c.id}">Excluir</button>
+                </div>
+              </td>
+            </tr>`).join('')}
+        </tbody>
+      </table>` : `<div class="muted">Nenhum caso ainda. Clique em <b>+ Novo caso</b>.</div>`;
+
+    const inner = `
+      <div class="row">
+        <div class="field" style="margin:0">
+          <label>Busca</label>
+          <input id="list_q" placeholder="Código, iniciais, resumo..." value="${(state.filter.q||'').replaceAll('"','&quot;')}"/>
+        </div>
+        <div class="field" style="margin:0; max-width:220px">
+          <label>Status</label>
+          <select id="list_status">
+            <option value="all" ${st==='all'?'selected':''}>Todos</option>
+            ${STATUS.map(s=>`<option value="${s.id}" ${st===s.id?'selected':''}>${s.label}</option>`).join('')}
+          </select>
+        </div>
+      </div>
+      <div class="divider"></div>
+      ${table}
+    `;
+    return shell('Meus casos',
+      `<button class="btn primary" data-action="go-new">+ Novo caso</button>`,
+      inner
+    );
+  }
+
+  function newCase(){
+    const now = new Date().toISOString();
+    return {
+      id: uid(), createdAt: now, updatedAt: now,
+      status:'draft', code:'', summary:'',
+      patient:{initials:'', age:null, sex:''},
+      prof:{name:'', reg:'', contact:'', place:''},
+      clinic:{complaint:'', history:'', exam:'', hypothesis:'', notes:''},
+      sample:{type:'', site:'', fixative:'', date:'', fragments:null, orientation:''},
+      report:{macro:'', micro:'', dx:'', comment:'', extra:''},
+      attachments:{images:[]}
+    };
+  }
+
+  function form(c){
+    const imgs = c.attachments?.images || [];
+    return `
+      <div class="row">
+        <div class="field">
+          <label>Código do caso (privado)</label>
+          <input id="code" placeholder="Ex.: ORL-001" value="${(c.code||'').replaceAll('"','&quot;')}"/>
+        </div>
+        <div class="field">
+          <label>Status</label>
+          <select id="status">
+            ${STATUS.map(s=>`<option value="${s.id}" ${(c.status||'draft')===s.id?'selected':''}>${s.label}</option>`).join('')}
+          </select>
+        </div>
+      </div>
+
+      <div class="divider"></div>
+      <div class="h1" style="font-size:18px">1) Dados do paciente</div>
+      <div class="row">
+        <div class="field">
+          <label>Iniciais</label>
+          <input id="p_initials" placeholder="Ex.: J.S." value="${(c.patient?.initials||'').replaceAll('"','&quot;')}"/>
+        </div>
+        <div class="field">
+          <label>Idade</label>
+          <input id="p_age" type="number" min="0" placeholder="Ex.: 45" value="${c.patient?.age ?? ''}"/>
+        </div>
+        <div class="field">
+          <label>Sexo</label>
+          <select id="p_sex">
+            ${['','F','M','Outro'].map(v=>`<option value="${v}" ${(c.patient?.sex||'')===v?'selected':''}>${v||'—'}</option>`).join('')}
+          </select>
+        </div>
+      </div>
+
+      <div class="h1" style="font-size:18px">2) Dados do profissional / solicitante</div>
+      <div class="row">
+        <div class="field"><label>Profissional</label><input id="pro_name" value="${(c.prof?.name||'').replaceAll('"','&quot;')}"/></div>
+        <div class="field"><label>Registro</label><input id="pro_reg" value="${(c.prof?.reg||'').replaceAll('"','&quot;')}"/></div>
+      </div>
+      <div class="row">
+        <div class="field"><label>Contato</label><input id="pro_contact" value="${(c.prof?.contact||'').replaceAll('"','&quot;')}"/></div>
+        <div class="field"><label>Clínica/Instituição</label><input id="pro_place" value="${(c.prof?.place||'').replaceAll('"','&quot;')}"/></div>
+      </div>
+
+      <div class="divider"></div>
+      <div class="h1" style="font-size:18px">3) Quadro clínico</div>
+      <div class="field"><label>Queixa principal</label><textarea id="complaint">${c.clinic?.complaint||''}</textarea></div>
+      <div class="row">
+        <div class="field"><label>Histórico / evolução</label><textarea id="history">${c.clinic?.history||''}</textarea></div>
+        <div class="field"><label>Exame físico / localização</label><textarea id="exam">${c.clinic?.exam||''}</textarea></div>
+      </div>
+      <div class="row">
+        <div class="field"><label>Hipótese diagnóstica</label><textarea id="hypothesis">${c.clinic?.hypothesis||''}</textarea></div>
+        <div class="field"><label>Informações adicionais</label><textarea id="clinical_notes">${c.clinic?.notes||''}</textarea></div>
+      </div>
+
+      <div class="divider"></div>
+      <div class="h1" style="font-size:18px">4) Material / amostra</div>
+      <div class="row">
+        <div class="field"><label>Tipo</label><input id="sample_type" value="${(c.sample?.type||'').replaceAll('"','&quot;')}"/></div>
+        <div class="field"><label>Local anatômico</label><input id="sample_site" value="${(c.sample?.site||'').replaceAll('"','&quot;')}"/></div>
+        <div class="field"><label>Fixador</label><input id="sample_fix" value="${(c.sample?.fixative||'').replaceAll('"','&quot;')}"/></div>
+      </div>
+      <div class="row">
+        <div class="field"><label>Data da coleta</label><input id="sample_date" type="date" value="${c.sample?.date||''}"/></div>
+        <div class="field"><label>Nº fragmentos</label><input id="sample_frag" type="number" min="0" value="${c.sample?.fragments ?? ''}"/></div>
+        <div class="field"><label>Orientação/margem</label><input id="sample_orient" value="${(c.sample?.orientation||'').replaceAll('"','&quot;')}"/></div>
+      </div>
+
+      <div class="divider"></div>
+      <div class="h1" style="font-size:18px">5) Macroscopia</div>
+      <div class="field"><label>Descrição macroscópica</label><textarea id="macro">${c.report?.macro||''}</textarea></div>
+
+      <div class="h1" style="font-size:18px">6) Microscopia</div>
+      <div class="field"><label>Descrição microscópica</label><textarea id="micro">${c.report?.micro||''}</textarea></div>
+
+      <div class="h1" style="font-size:18px">7) Diagnóstico / conclusão</div>
+      <div class="field"><label>Diagnóstico</label><textarea id="dx">${c.report?.dx||''}</textarea></div>
+      <div class="row">
+        <div class="field"><label>Comentário</label><textarea id="comment">${c.report?.comment||''}</textarea></div>
+        <div class="field"><label>Exames complementares</label><textarea id="extra">${c.report?.extra||''}</textarea></div>
+      </div>
+
+      <div class="divider"></div>
+      <div class="h1" style="font-size:18px">8) Anexos</div>
+      <div class="row">
+        <div class="field">
+          <label>Adicionar imagem (JPG/PNG)</label>
+          <input id="img_add" type="file" accept="image/*"/>
+          <div class="muted small">Dica: use imagens reduzidas.</div>
+        </div>
+        <div class="field">
+          <label>Imagens anexadas</label>
+          <div style="display:flex;gap:10px;flex-wrap:wrap">
+            ${imgs.length ? imgs.map((im,i)=>`
+              <div style="width:110px">
+                <img class="thumb" src="${im.dataUrl}"/>
+                <div style="margin-top:6px">
+                  <button class="btn danger" style="padding:6px 10px;border-radius:12px" data-action="img-del" data-idx="${i}">Remover</button>
+                </div>
+              </div>
+            `).join('') : `<div class="muted small">Nenhuma imagem.</div>`}
+          </div>
+        </div>
+      </div>
+
+      <div class="divider"></div>
+      <div class="h1" style="font-size:18px">9) Resumo</div>
+      <div class="field"><label>Resumo (lista)</label><textarea id="summary">${c.summary||''}</textarea></div>
+    `;
+  }
+
+  function viewNew(){
+    if(!state.tmpNew) state.tmpNew = newCase();
+    const c = state.tmpNew;
+    return shell('Novo caso',
+      `<button class="btn" data-action="go-list">Voltar</button>
+       <button class="btn" data-action="pdf-new">PDF</button>
+       <button class="btn primary" data-action="save-new">Salvar caso</button>`,
+      form(c)
+    );
+  }
+
+  function viewEdit(c){
+    return shell(`Caso: ${c.code || c.id.slice(0,8)}`,
+      `<button class="btn" data-action="go-list">Voltar</button>
+       <button class="btn" data-action="print" data-id="${c.id}">PDF (Gerar/Salvar)</button>
+       <button class="btn primary" data-action="save" data-id="${c.id}">Salvar</button>`,
+      form(c)
+    );
+  }
+
+  function readForm(base){
+    const c = JSON.parse(JSON.stringify(base));
+    c.updatedAt = new Date().toISOString();
+
+    const safe = (v)=> (v||'').toString().trim();
+    c.code = safe($('#code')?.value);
+    c.status = $('#status')?.value || 'draft';
+
+    c.patient.initials = safe($('#p_initials')?.value);
+    c.patient.age = $('#p_age')?.value ? Number($('#p_age').value) : null;
+    c.patient.sex = $('#p_sex')?.value || '';
+
+    c.prof.name = safe($('#pro_name')?.value);
+    c.prof.reg = safe($('#pro_reg')?.value);
+    c.prof.contact = safe($('#pro_contact')?.value);
+    c.prof.place = safe($('#pro_place')?.value);
+
+    c.clinic.complaint = $('#complaint')?.value || '';
+    c.clinic.history = $('#history')?.value || '';
+    c.clinic.exam = $('#exam')?.value || '';
+    c.clinic.hypothesis = $('#hypothesis')?.value || '';
+    c.clinic.notes = $('#clinical_notes')?.value || '';
+
+    c.sample.type = safe($('#sample_type')?.value);
+    c.sample.site = safe($('#sample_site')?.value);
+    c.sample.fixative = safe($('#sample_fix')?.value);
+    c.sample.date = $('#sample_date')?.value || '';
+    c.sample.fragments = $('#sample_frag')?.value ? Number($('#sample_frag').value) : null;
+    c.sample.orientation = safe($('#sample_orient')?.value);
+
+    c.report.macro = $('#macro')?.value || '';
+    c.report.micro = $('#micro')?.value || '';
+    c.report.dx = $('#dx')?.value || '';
+    c.report.comment = $('#comment')?.value || '';
+    c.report.extra = $('#extra')?.value || '';
+
+    c.summary = $('#summary')?.value || '';
+    if(!c.summary){
+      c.summary = [c.sample.type, c.sample.site, c.report.dx].filter(Boolean).join(' • ').slice(0,220);
+    }
+    if(!c.code){ c.code = 'CASO-' + c.id.slice(1,6).toUpperCase(); }
+    return c;
+  }
+
+  function fileToDataURL(file){
+    return new Promise((res,rej)=>{
+      const r = new FileReader();
+      r.onload = ()=> res(r.result);
+      r.onerror = ()=> rej(r.error);
+      r.readAsDataURL(file);
+    });
+  }
+
+  async function addImageToCurrent(){
+    const input = $('#img_add');
+    if(!input || !input.files || !input.files[0]) return;
+    const file = input.files[0];
+
+    // Se o usuário estiver em "Novo caso", cria o caso primeiro (para salvar o anexo de verdade)
+    if(state.view==='new' && !state.id){
+      const baseNew = state.tmpNew || newCase();
+      const created = readForm(baseNew);
+      state.cases.push(created);
+      saveAll();
+      state.id = created.id;
+      state.view = 'edit';
+      state.tmpNew = null;
+      render();
+      toast('Caso criado (auto) para anexar imagem.');
+    }
+
+    const c = getCase(state.id);
+    if(!c) return;
+    const dataUrl = await fileToDataURL(file);
+    c.attachments.images.push({name:file.name, type:file.type, dataUrl});
+    saveAll();
+    render();
+    toast('Imagem anexada (salva).');
+    input.value = '';
+  }
+
+  function delImage(idx){
+    const c = getCase(state.id);
+    if(!c) return;
+    c.attachments.images.splice(idx,1);
+    saveAll();
+    render();
+    toast('Imagem removida.');
+  }
+
+  function exportBackup(){
+    const payload = { schema:'btx-laudos-standalone-v1', exportedAt:new Date().toISOString(), cases: state.cases };
+    const blob = new Blob([JSON.stringify(payload,null,2)], {type:'application/json'});
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href=url; a.download = `btx-laudos-backup-${new Date().toISOString().slice(0,10)}.json`;
+    a.click(); URL.revokeObjectURL(url);
+  }
+
+  function importBackup(){
+    const input = document.createElement('input');
+    input.type='file'; input.accept='application/json';
+    input.onchange = async ()=>{
+      const f = input.files[0]; if(!f) return;
+      const txt = await f.text();
+      const payload = JSON.parse(txt);
+      if(payload.schema !== 'btx-laudos-standalone-v1') { alert('Backup incompatível'); return; }
+      state.cases = Array.isArray(payload.cases) ? payload.cases : [];
+      saveAll();
+      state.view='list'; state.id=null;
+      render();
+      toast('Backup importado.');
+    };
+    input.click();
+  }
+
+  function openPrintView(c){
+    const w = window.open('', '_blank');
+    const esc = (s)=> (s||'').toString().replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
+    const imgHtml = (c.attachments.images||[]).map(im=>`
+      <div style="margin:12px 0">
+        <div style="font-weight:700;margin:6px 0">${esc(im.name||'Imagem')}</div>
+        <img src="${im.dataUrl}" style="max-width:100%;height:auto;border:1px solid #ddd;border-radius:10px"/>
+      </div>`).join('');
+    const html = `
+      <html><head><meta charset="utf-8"/>
+      <title>${esc(c.code||'caso')}-BTX</title>
+      <style>
+        body{font-family:Arial, sans-serif; margin:24px; color:#111}
+        h1{margin:0 0 6px 0}
+        .muted{color:#666; font-size:12px}
+        .sec{margin:18px 0}
+        .label{font-weight:800; margin:10px 0 4px}
+        .box{white-space:pre-wrap; border:1px solid #ddd; padding:10px; border-radius:10px}
+        .grid{display:grid; grid-template-columns:1fr 1fr; gap:12px}
+        @media print{ .noprint{display:none} }
+      </style></head><body>
+      <div class="noprint" style="margin-bottom:10px">
+        <button onclick="window.print()">Salvar como PDF (Imprimir)</button>
+        <span class="muted">No Windows: Impressora → “Microsoft Print to PDF”</span>
+      </div>
+      <h1>BTX Laudos — Guia de Biópsia / Laudo</h1>
+      <div class="muted">Código: ${esc(c.code)} • Gerado em ${new Date().toLocaleString('pt-BR')}</div>
+
+      <div class="sec">
+        <div class="label">Identificação</div>
+        <div class="grid">
+          <div><div class="label">Paciente</div><div class="box">${esc(`${c.patient.initials||''} ${c.patient.age?('• '+c.patient.age+' anos'):''} ${c.patient.sex?('• '+c.patient.sex):''}`)}</div></div>
+          <div><div class="label">Profissional</div><div class="box">${esc(`${c.prof.name||''} ${c.prof.reg?('• '+c.prof.reg):''}\n${c.prof.contact||''}\n${c.prof.place||''}`)}</div></div>
+        </div>
+      </div>
+
+      <div class="sec">
+        <div class="label">Quadro clínico</div>
+        <div class="label">Queixa principal</div><div class="box">${esc(c.clinic.complaint)}</div>
+        <div class="label">Histórico / evolução</div><div class="box">${esc(c.clinic.history)}</div>
+        <div class="label">Exame físico / localização</div><div class="box">${esc(c.clinic.exam)}</div>
+        <div class="label">Hipótese diagnóstica</div><div class="box">${esc(c.clinic.hypothesis)}</div>
+        <div class="label">Informações adicionais</div><div class="box">${esc(c.clinic.notes)}</div>
+      </div>
+
+      <div class="sec">
+        <div class="label">Material / amostra</div>
+        <div class="grid">
+          <div><div class="label">Tipo</div><div class="box">${esc(c.sample.type)}</div></div>
+          <div><div class="label">Local anatômico</div><div class="box">${esc(c.sample.site)}</div></div>
+        </div>
+        <div class="grid">
+          <div><div class="label">Fixador</div><div class="box">${esc(c.sample.fixative)}</div></div>
+          <div><div class="label">Data / Fragmentos</div><div class="box">${esc(`${c.sample.date||''} ${c.sample.fragments!=null?('• '+c.sample.fragments+' frag.'):''}`)}</div></div>
+        </div>
+        <div class="label">Orientação / margem</div><div class="box">${esc(c.sample.orientation)}</div>
+      </div>
+
+      <div class="sec">
+        <div class="label">Macroscopia</div><div class="box">${esc(c.report.macro)}</div>
+        <div class="label">Microscopia</div><div class="box">${esc(c.report.micro)}</div>
+        <div class="label">Diagnóstico</div><div class="box">${esc(c.report.dx)}</div>
+        <div class="label">Comentário</div><div class="box">${esc(c.report.comment)}</div>
+        <div class="label">Exames complementares</div><div class="box">${esc(c.report.extra)}</div>
+      </div>
+
+      <div class="sec">
+        <div class="label">Anexos</div>
+        ${imgHtml || '<div class="muted">Sem imagens anexadas.</div>'}
+      </div>
+      
+<script>
+if('serviceWorker' in navigator){
+  navigator.serviceWorker.register('./sw.js');
+}
+</script>
+</body></html>
+    `;
+    w.document.open(); w.document.write(html); w.document.close();
+  }
+
+  function render(){
+    const mount = $('#view');
+    if(state.view==='list') mount.innerHTML = viewList();
+    if(state.view==='new') mount.innerHTML = viewNew();
+    if(state.view==='edit'){
+      const c = getCase(state.id);
+      mount.innerHTML = c ? viewEdit(c) : viewList();
+    }
+  }
+
+  document.addEventListener('input', (e)=>{
+    if(e.target?.id==='list_q'){ state.filter.q = e.target.value; render(); }
+    if(e.target?.id==='list_status'){ state.filter.status = e.target.value; render(); }
+  });
+
+  document.addEventListener('change', async (e)=>{
+    if(e.target?.id==='img_add'){ await addImageToCurrent(); }
+  });
+
+  document.addEventListener('click', async (e)=>{
+    const el = e.target.closest('[data-action]'); if(!el) return;
+    const a = el.dataset.action;
+
+    if(a==='go-list'){ state.view='list'; state.id=null; state.tmpNew=null; render(); return; }
+    if(a==='go-new'){ state.view='new'; state.id=null; state.tmpNew=null; render(); return; }
+
+    if(a==='open'){ state.id = el.dataset.id; state.view='edit'; render(); return; }
+    if(a==='delete'){
+      const id = el.dataset.id;
+      const c = getCase(id);
+      if(!c) return;
+      if(!confirm('Excluir '+(c.code||id)+'?')) return;
+      state.cases = state.cases.filter(x=>x.id!==id);
+      saveAll();
+      state.view='list'; state.id=null;
+      render();
+      toast('Excluído.');
+      return;
+    }
+
+    if(a==='save-new'){
+      const baseNew = state.tmpNew || newCase();
+      const c = readForm(baseNew);
+      state.tmpNew = null;
+      state.cases.push(c);
+      saveAll();
+      state.id = c.id; state.view='edit';
+      render();
+      toast('Caso criado.');
+      return;
+    }
+
+    if(a==='pdf-new'){
+      // salva e já abre a impressão/PDF
+      const baseNew = state.tmpNew || newCase();
+      const c = readForm(baseNew);
+      state.tmpNew = null;
+      state.cases.push(c);
+      saveAll();
+      state.id = c.id; state.view='edit';
+      render();
+      toast('Caso criado.');
+      openPrintView(c);
+      return;
+    }
+    if(a==='save'){
+      const id = el.dataset.id;
+      const base = getCase(id); if(!base) return;
+      const updated = readForm(base);
+      Object.assign(base, updated);
+      saveAll();
+      toast('Salvo.');
+      return;
+    }
+    if(a==='print'){
+      const id = el.dataset.id;
+      const c = getCase(id); if(!c) return;
+      openPrintView(c);
+      toast('Abrindo impressão…');
+      return;
+    }
+
+    if(a==='img-del'){ delImage(Number(el.dataset.idx)); return; }
+    if(a==='export'){ exportBackup(); toast('Backup exportado.'); return; }
+    if(a==='import'){ importBackup(); return; }
+    if(a==='about'){
+      alert('BTX Laudos Standalone\\n\\n- Funciona abrindo direto (file://)\\n- Salva localmente no PC (localStorage)\\n- Para PDF: botão “Imprimir/Salvar PDF” (Print to PDF).');
+      return;
+    }
+  });
+
+  load();
+  render();
+})();
+</script>
+
+<script>
+if('serviceWorker' in navigator){
+  navigator.serviceWorker.register('./sw.js');
+}
+</script>
+</body>
+</html>
